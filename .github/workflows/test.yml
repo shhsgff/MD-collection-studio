@@ -1,0 +1,70 @@
+name: Windows test and build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_inventory
+      - run: python -m py_compile app.py inventory.py test_inventory.py smoke_ocr.py
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m PyInstaller --noconfirm --onedir --windowed --name MDCollectionStudio app.py
+      - name: Install OCR on build machine
+        shell: pwsh
+        run: |
+          choco install tesseract --version=5.5.3.20260724 -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle OCR engine and English model
+        shell: pwsh
+        run: ./bundle_ocr.ps1
+      - name: Verify bundled OCR
+        run: python smoke_ocr.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MDCollectionStudio-Windows-Portable
+          path: dist/MDCollectionStudio/
+          if-no-files-found: error
+      - name: Prepare release ZIP and checksum
+        shell: pwsh
+        run: |
+          Copy-Item README.md, RELEASE_NOTES.md, THIRD_PARTY_NOTICES.md -Destination dist/MDCollectionStudio/
+          New-Item -ItemType Directory -Force release | Out-Null
+          $zip = 'MDCollectionStudio-1.0.1-Windows-Portable.zip'
+          Compress-Archive -Path dist/MDCollectionStudio/* -DestinationPath "release/$zip" -Force
+          $hash = (Get-FileHash "release/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-package-v1.0.1
+          path: release/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package-v1.0.1
+          path: release/
+      - name: Publish immutable-version test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          cd ..
+          if gh release view v1.0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v1.0.1 already exists; not overwriting it."
+          else
+            gh release create v1.0.1 release/MDCollectionStudio-1.0.1-Windows-Portable.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Master Duel Collection Studio v1.0.1" --notes-file RELEASE_NOTES.md --prerelease
+          fi

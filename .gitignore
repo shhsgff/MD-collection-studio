@@ -1,0 +1,6 @@
+__pycache__/
+calibration.json
+exports/
+build/
+dist/
+*.spec
