@@ -1,25 +1,32 @@
-"""Smoke test the actual bundled OCR binary and language model."""
-import os
-import subprocess
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from PIL import Image, ImageDraw, ImageFont
+"""Test the packaged windowed EXE, templates, OCR and results in a Unicode path."""
 
-root = Path(__file__).resolve().parent
-ocr = root / "dist" / "MDCollectionStudio" / "dependencies" / "tesseract"
-exe = ocr / "tesseract.exe"
-assert (ocr / "tessdata" / "eng.traineddata").is_file()
-assert (root / "dist" / "MDCollectionStudio" / "MDCollectionStudio.exe").is_file()
-env = os.environ.copy()
-env["TESSDATA_PREFIX"] = str(ocr / "tessdata")
-with TemporaryDirectory() as d:
-    p = Path(d) / "test.png"
-    im = Image.new("RGB", (640, 120), "white")
-    ImageDraw.Draw(im).text((20, 25), "Dark Magician",
-        font=ImageFont.truetype("arial.ttf", 48), fill="black")
-    im.save(p)
-    proc = subprocess.run([str(exe), str(p), "stdout", "-l", "eng", "--psm", "7"],
-                          env=env, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=30, check=True)
-    assert proc.stdout.strip() == "Dark Magician", repr(proc.stdout)
-print("Bundled OCR smoke test passed.")
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import sys
+
+
+def main():
+    dist = Path(__file__).resolve().parent / "dist" / "MDCollectionStudio"
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d) / "游戏王 便携版"
+        if len(sys.argv) > 1:
+            shutil.unpack_archive(sys.argv[1], folder)
+        else:
+            shutil.copytree(dist, folder)
+        assert (folder / "dependencies/tesseract/tessdata/eng.traineddata").is_file()
+        exe = folder / "MDCollectionStudio.exe"
+        env = os.environ.copy()
+        env["TESSDATA_PREFIX"] = "intentionally-missing"
+        proc = subprocess.run([str(exe), "--self-test"], env=env, cwd=d, timeout=90)
+        if (folder / "self-test-error.txt").exists():
+            raise RuntimeError((folder / "self-test-error.txt").read_text(encoding="utf-8"))
+        proc.check_returncode()
+        assert (folder / "verified.txt").read_text(encoding="utf-8") == "OK"
+    print("Portable EXE / Unicode path / OCR / UI result / Excel smoke test passed.")
+
+
+if __name__ == "__main__":
+    main()

@@ -15,3 +15,6 @@ if (!(Test-Path $eng)) {
 }
 if (!(Test-Path $eng)) { throw 'Missing English OCR model' }
 Write-Host "OCR bundled: $target"
+$dist = Join-Path $PSScriptRoot 'dist\MDCollectionStudio'
+Copy-Item (Join-Path $PSScriptRoot 'templates') -Destination $dist -Recurse -Force
+Copy-Item README.md, RELEASE_NOTES.md, THIRD_PARTY_NOTICES.md, UPSTREAM_LICENSE.txt -Destination $dist
