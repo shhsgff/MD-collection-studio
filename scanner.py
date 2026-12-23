@@ -4,7 +4,6 @@ import ctypes
 from ctypes import wintypes
 import math
 import os
-import sys
 import time
 import traceback
 from pathlib import Path
@@ -27,11 +26,8 @@ from capture_store import CaptureStore, atomic_json
 from inventory import key, exact_three
 from motion import stable, shift_pixels, PageGuard, same_view_after_resize
 
-ROOT = (
-    Path(sys.executable).resolve().parent
-    if getattr(sys, "frozen", False)
-    else Path(__file__).resolve().parent
-)
+from runtime_paths import RESOURCES as ROOT
+
 if os.name == "nt":
     import pyautogui as mouse
 

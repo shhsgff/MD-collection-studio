@@ -1,12 +1,20 @@
-# Master Duel Collection Studio 1.1.0
+# Master Duel Collection Studio 1.1.1
 
 Windows 便携版。程序用游戏画面和鼠标逐格采集，每次扫描从空库开始。以游戏显示的卡名建立条目，保留每格原图和数量。无需导入卡名库，无需 API。
 
-**[下载 Windows 便携包](https://github.com/shhsgff/MD-collection-studio/releases/download/v1.1.0/MDCollectionStudio-1.1.0-Windows-Portable.zip)** · [版本说明和校验文件](https://github.com/shhsgff/MD-collection-studio/releases/tag/v1.1.0)
+**[直接下载 Windows 单文件版 EXE](https://github.com/shhsgff/MD-collection-studio/releases/download/v1.1.1/MDCollectionStudio-1.1.1-Windows-x64.exe)**
+
+[下载 Windows 便携包](https://github.com/shhsgff/MD-collection-studio/releases/download/v1.1.1/MDCollectionStudio-1.1.1-Windows-Portable.zip) · [版本说明和校验文件](https://github.com/shhsgff/MD-collection-studio/releases/tag/v1.1.1)
+
+## 选择下载文件
+
+- **单文件 EXE** 适合直接使用。英文 OCR、Python 和三张定位图已放入程序。运行时会先解包到临时目录，启动可能需要几秒。
+- **Windows-Portable.zip** 适合保留完整文件夹。完整解压后运行里面的 MDCollectionStudio.exe，保留 templates、dependencies 和 _internal。
+- **Source code 或 Code → Download ZIP** 是开发用源码，包含 app.py 和 Start.bat，需要另外准备 Python 依赖与 Tesseract。ocr_engine.py 只负责调用引擎。若出现「未找到 OCR 引擎」，建议直接下载上方单文件 EXE，无需重装依赖或重新框选。若已有完整的便携包，也能在设置中选择其中的 dependencies/tesseract/tesseract.exe。
 
 ## 首次使用
 
-1. 把 ZIP 完整解压到可写目录，双击 `MDCollectionStudio.exe`。保留同目录中的 `templates`、`dependencies` 和 `_internal`。包内已有英文 OCR 和 Python 运行时。
+1. 把单文件版放在可写目录，双击 `MDCollectionStudio-1.1.1-Windows-x64.exe`。原有库存文件可在「打开旧表格」中读取。
 2. 打开英文版 Master Duel，在 Deck → Edit Deck 中只显示已拥有的卡牌，清空其他条件，滚到顶部。让游戏窗口完整显示在主屏幕，关闭弹窗。
 3. 点 **试扫第一张**。程序切回游戏，倒数 3 秒后自动点击首个有图案的卡位。若 Windows 没有切换窗口，请在倒数时切回游戏。核对结果中的卡名和普通、闪卡、皇家数量，例如 3/0/0。试扫不会作为全量库存。
 4. 点 **开始自动扫描**。扫描期间让程序控制鼠标。屏幕中央显示进度。按 **Esc** 可提前结束并查看已保存结果。切出游戏或将鼠标移至屏幕角落也会触发保护。
@@ -51,4 +59,4 @@ Windows 便携版。程序用游戏画面和鼠标逐格采集，每次扫描从
 
 ## 开发与验证
 
-使用 Python 3.12，安装 `requirements.txt` 后运行 `python -m unittest discover -v`。在 Windows 上使用 `Build.bat` 构建需预装 Tesseract。GitHub Actions 自动打包，解压最终 ZIP 到含中文和空格的路径，以 `--self-test` 启动打包后的程序验证界面恢复、读取模板、英文 OCR、CSV 和 Excel。测试使用合成画面和原版定位图，尚未在真实游戏内完成全库存实测。第三方来源见 THIRD_PARTY_NOTICES.md。
+使用 Python 3.12，安装 `requirements.txt` 后运行 `python -m unittest discover -v`。在 Windows 上使用 `Build.bat` 构建需预装 Tesseract。GitHub Actions 自动打包，分别把单独一个 EXE 和解压的便携包放到含中文与空格的目录，隔离系统 OCR，以 `--self-test` 启动打包后的程序验证界面恢复、读取模板、英文 OCR、CSV 和 Excel。测试使用合成画面和原版定位图，尚未在真实游戏内完成全库存实测。第三方来源见 THIRD_PARTY_NOTICES.md。

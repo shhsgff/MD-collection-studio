@@ -50,6 +50,15 @@ def run(root, exe, application=None, data=None, font="arial.ttf"):
         export(directory / "copy.xlsx", [normalize(r) for r in store.aggregate()])
         if application:
             ui = application()
+            # Missing OCR must not touch the game, start a countdown or hide the result window.
+            original = ui.exe.get()
+            ui.exe.set(str(directory / "missing" / "tesseract.exe"))
+            ui.start(True)
+            if ui.busy or ui.last_dir or not ui.download_button.winfo_manager():
+                raise RuntimeError("Missing-engine preflight did not block the scan")
+            ui.exe.set(original)
+            if not ui.refresh_ocr() or ui.download_button.winfo_manager():
+                raise RuntimeError("Bundled engine was not restored")
             ui.last_dir = directory
             import tkinter as tk
 

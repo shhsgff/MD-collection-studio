@@ -5,7 +5,7 @@ from ctypes import wintypes
 import json
 import os
 import queue
-import shutil
+import webbrowser
 import sys
 import threading
 import traceback
@@ -21,8 +21,9 @@ from capture_store import atomic_json
 import ocr_engine
 import results
 
-VERSION = "1.1.0"
-CONFIG = ROOT / "calibration.json"
+from runtime_paths import APP_DIR, VERSION, EDITION, DOWNLOAD, find_tess, missing_component
+
+CONFIG = APP_DIR / "calibration.json"
 STATUS = {
     "PREVIEW": "首张试扫",
     "COMPLETE": "扫描结束",
@@ -149,31 +150,16 @@ class Calibrator(tk.Toplevel):
         self.label.configure(text=self.labels[len(self.boxes)])
 
 
-def find_tess():
-    bundled = ROOT / "dependencies" / "tesseract" / "tesseract.exe"
-    if bundled.is_file():
-        return str(bundled)
-    if getattr(sys, "frozen", False):
-        return ""
-    candidates = [
-        os.getenv("TESSERACT_CMD"),
-        str(bundled),
-        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
-        shutil.which("tesseract"),
-    ]
-    return next((p for p in candidates if p and Path(p).is_file()), "")
-
-
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Master Duel Collection Studio  " + VERSION)
+        self.title(f"Master Duel Collection Studio  {VERSION}  ·  {EDITION}")
         self.geometry("920x660")
         self.minsize(760, 540)
         self.messages = queue.Queue()
         self.stop = threading.Event()
         self.busy = False
-        self.dest = tk.StringVar(value=str(ROOT / "exports"))
+        self.dest = tk.StringVar(value=str(APP_DIR / "exports"))
         self.exe = tk.StringVar(value=find_tess())
         self.delay = tk.DoubleVar(value=0.65)
         self.columns = tk.IntVar(value=6)
@@ -190,7 +176,31 @@ class App(tk.Tk):
             except (OSError, ValueError, KeyError):
                 self.saved = None
         self.build()
+        self.refresh_ocr()
         self.after(75, self.poll)
+
+    def refresh_ocr(self):
+        issue = missing_component(self.exe.get())
+        if issue:
+            self.title_line.set("OCR 未就绪  ·  可打开旧表格")
+            self.feedback.set(issue)
+            if not self.download_button.winfo_manager():
+                self.download_button.pack(anchor="w", before=self.tabs, pady=(0, 8))
+        elif self.download_button.winfo_manager():
+            self.download_button.pack_forget()
+            self.title_line.set("准备就绪  ·  已找到 OCR 引擎和英文模型")
+            self.feedback.set("点击试扫第一张即可检查识别结果。")
+        return not issue
+
+    def download_exe(self):
+        try:
+            if webbrowser.open(DOWNLOAD):
+                return
+        except (OSError, webbrowser.Error):
+            pass
+        self.clipboard_clear()
+        self.clipboard_append(DOWNLOAD)
+        messagebox.showinfo("下载单文件版", "已复制 GitHub 下载链接。请在浏览器地址栏中粘贴并打开。")
 
     def build(self):
         self.option_add("*Font", ("Microsoft YaHei UI", 10))
@@ -229,6 +239,9 @@ class App(tk.Tk):
         ).pack(anchor="w")
         ttk.Label(frame, textvariable=self.feedback, wraplength=725, foreground="#764500").pack(
             anchor="w", pady=(4, 8)
+        )
+        self.download_button = ttk.Button(
+            frame, text="从 GitHub 下载单文件版（内置 OCR）", command=self.download_exe
         )
         self.tabs = ttk.Notebook(frame)
         self.tabs.pack(fill="both", expand=True)
@@ -329,7 +342,9 @@ class App(tk.Tk):
             ttk.Label(row, text=label, width=12).pack(side="left")
             ttk.Entry(row, textvariable=var, width=48).pack(side="left")
             ttk.Button(row, text="浏览", command=lambda v=var, f=folder: browse(v, f)).pack(side="left")
-        ttk.Label(pane, text="便携包自带英文 OCR，通常无需指定路径。").pack(anchor="w")
+        ttk.Label(pane, text="单文件版和便携版自带英文 OCR。手动选择时请指定 tesseract.exe。").pack(
+            anchor="w"
+        )
         row = ttk.Frame(pane)
         row.pack(fill="x", pady=10)
         ttk.Label(row, text="点击后等待（秒）").pack(side="left")
@@ -347,6 +362,8 @@ class App(tk.Tk):
             side="right"
         )
         ttk.Button(pane, text="完成", command=window.destroy).pack(anchor="e", pady=(8, 0))
+        self.wait_window(window)
+        self.refresh_ocr()
 
     def calibrate(self):
         if self.busy:
@@ -474,7 +491,9 @@ class App(tk.Tk):
                 messagebox.showerror("导出失败", str(ex))
 
     def start(self, trial):
-        if self.busy:
+        # Validate before hiding the result window, activating the game or
+        # creating an empty scan folder. Previous scans stay visible on error.
+        if self.busy or not self.refresh_ocr():
             return
         try:
             delay = self.delay.get()
@@ -567,13 +586,13 @@ class App(tk.Tk):
         try:
             if self.stop.is_set():
                 raise InterruptedError("已取消扫描。")
+            ocr_engine.configure(exe)
             h = game()
             pos = client(h)[:2]
             im = screenshot(h)
             cfg = manual_layout(saved, im) if saved else locate(im, ROOT)
             layout(pos, cfg)
             save_regions(im, cfg, out)
-            ocr_engine.configure(exe)
             if self.stop.is_set():
                 raise InterruptedError("已取消扫描。")
             scan = Scanner(h, cfg, out, log, delay, self.stop, progress, layout)
@@ -665,9 +684,9 @@ if __name__ == "__main__":
             from self_check import run
 
             run(ROOT, find_tess(), App)
-            (ROOT / "verified.txt").write_text("OK", encoding="utf-8")
+            (APP_DIR / "verified.txt").write_text("OK", encoding="utf-8")
         except Exception:
-            (ROOT / "self-test-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+            (APP_DIR / "self-test-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
             raise SystemExit(1)
     else:
         App().mainloop()

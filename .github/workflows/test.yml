@@ -21,16 +21,26 @@ jobs:
       - name: Bundle OCR engine and English model
         shell: pwsh
         run: ./bundle_ocr.ps1
-      - name: Prepare release ZIP and checksum
+      - name: Embed OCR, English model and templates in a standalone Windows EXE
+        shell: pwsh
+        run: ./build_single.ps1
+      - name: Prepare both release assets and checksums
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
-          $zip = 'MDCollectionStudio-1.1.0-Windows-Portable.zip'
+          $zip = 'MDCollectionStudio-1.1.1-Windows-Portable.zip'
           Compress-Archive -Path dist/MDCollectionStudio/* -DestinationPath "release/$zip" -Force
-          $hash = (Get-FileHash "release/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zip" | Set-Content -Encoding ascii release/SHA256SUMS.txt
-      - name: Test extracted Windows GUI, OCR and result in Unicode path
-        run: python smoke_ocr.py release/MDCollectionStudio-1.1.0-Windows-Portable.zip
+          $exe = 'MDCollectionStudio-1.1.1-Windows-x64.exe'
+          Copy-Item -LiteralPath "dist/$exe" -Destination release/
+          $sums = foreach ($file in @($exe, $zip)) {
+            $hash = (Get-FileHash "release/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          $sums | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - name: Verify just the single EXE in an empty Unicode directory
+        run: python smoke_ocr.py release/MDCollectionStudio-1.1.1-Windows-x64.exe
+      - name: Verify extracted ZIP in a separate Unicode directory
+        run: python smoke_ocr.py release/MDCollectionStudio-1.1.1-Windows-Portable.zip
       - uses: actions/upload-artifact@v4
         with:
           name: MDCollectionStudio-Windows-Portable
@@ -38,7 +48,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: release-package-v1.1.0
+          name: release-package-v1.1.1
           path: release/
           if-no-files-found: error
   publish:
@@ -51,7 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release-package-v1.1.0
+          name: release-package-v1.1.1
           path: release/
       - name: Publish immutable-version test release
         env:
@@ -61,8 +71,8 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS.txt
           cd ..
-          if gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v1.1.0 already exists; not overwriting it."
+          if gh release view v1.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v1.1.1 already exists; not overwriting it."
           else
-            gh release create v1.1.0 release/MDCollectionStudio-1.1.0-Windows-Portable.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Master Duel Collection Studio v1.1.0" --notes-file RELEASE_NOTES.md --prerelease
+            gh release create v1.1.1 release/MDCollectionStudio-1.1.1-Windows-x64.exe release/MDCollectionStudio-1.1.1-Windows-Portable.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Master Duel Collection Studio v1.1.1" --notes-file RELEASE_NOTES.md --prerelease
           fi
