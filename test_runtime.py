@@ -65,3 +65,15 @@ class LaunchTests(unittest.TestCase):
         full = self.make_engine(self.root / "local")
         with patch.dict(os.environ, {"TESSERACT_CMD": str(full)}):
             self.assertEqual(find_tess(self.root, frozen=False), str(full))
+
+    def test_isolated_windows_environment(self):
+        from smoke_ocr import isolated_environment
+
+        for name in ("SYSTEMROOT", "WINDIR"):
+            with patch.dict(os.environ, {name: "Windows", "PATH": "external-engine"}, clear=True):
+                env = isolated_environment(self.root)
+                self.assertEqual(
+                    env["PATH"].split(os.pathsep), [str(Path("Windows") / "System32"), "Windows"]
+                )
+                self.assertFalse(Path(env["TESSERACT_CMD"]).is_file())
+                self.assertEqual(os.environ["PATH"], "external-engine")

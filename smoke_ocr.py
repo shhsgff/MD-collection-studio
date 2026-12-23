@@ -8,6 +8,19 @@ import tempfile
 import sys
 
 
+def isolated_environment(folder):
+    # Windows normalizes os.environ keys to uppercase. Its plain dict copy
+    # no longer supports the case-insensitive lookup on os.environ itself.
+    env = os.environ.copy()
+    system = env.get("SYSTEMROOT") or env.get("WINDIR")
+    if not system:
+        raise RuntimeError("Windows system directory not found")
+    env["TESSDATA_PREFIX"] = "intentionally-missing"
+    env["TESSERACT_CMD"] = str(folder / "missing" / "tesseract.exe")
+    env["PATH"] = os.pathsep.join([str(Path(system) / "System32"), system])
+    return env
+
+
 def verify(artifact):
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d) / "游戏王 便携版"
@@ -24,11 +37,7 @@ def verify(artifact):
                 shutil.unpack_archive(artifact, folder)
             assert (folder / "dependencies/tesseract/tessdata/eng.traineddata").is_file()
             exe = folder / "MDCollectionStudio.exe"
-        env = os.environ.copy()
-        env["TESSDATA_PREFIX"] = "intentionally-missing"
-        env["TESSERACT_CMD"] = str(folder / "missing" / "tesseract.exe")
-        # A systemwide Tesseract on the build runner must not mask missing files.
-        env["PATH"] = os.pathsep.join([str(Path(env["SystemRoot"]) / "System32"), env["SystemRoot"]])
+        env = isolated_environment(folder)
         proc = subprocess.run([str(exe), "--self-test"], env=env, cwd=d, timeout=150)
         if (folder / "self-test-error.txt").exists():
             raise RuntimeError((folder / "self-test-error.txt").read_text(encoding="utf-8"))
